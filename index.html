@@ -26,9 +26,12 @@ iframe{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;mar
 #bar.stick{position:sticky;bottom:8px;box-shadow:0 -2px 12px rgba(0,0,0,.18)}
 #bar input{min-width:0;flex:1}
 #bar button{padding-inline:12px}
-#paste{background:#fff;color:var(--brand);border:2px solid var(--brand)}
-#msg:empty{display:none}
+#out:has(#res:empty){display:none}
+.colls{display:flex;flex-wrap:wrap;gap:6px}
+.colls p{width:100%;margin:0}
+.colls button{background:#fff;color:var(--brand);border:1px solid var(--line);font-weight:500;padding:6px 12px}
 #out{scroll-margin-bottom:8px}
+bdi{white-space:nowrap}
 footer{color:var(--mut);font-size:13px;text-align:center;padding:8px}
 a{color:var(--brand)}
 </style>
@@ -41,29 +44,21 @@ a{color:var(--brand)}
 <form id="f2">
 <label for="name">1. חפשו את הספר לפי שם</label>
 <div class="row"><input id="name" placeholder="שם הספר או המחבר" autocomplete="off"><button>חפש</button></div>
-<p class="hint">התוצאות הן של סופיה. העתיקו את הסימול שבסוגריים. מספיקים האותיות והמספר הראשון, למשל <bdi dir="ltr">UA 853</bdi>.</p>
+<p class="hint">התוצאות הן של סופיה. הסימול מופיע בסוגריים ליד כל ספר.</p>
 </form>
 <div id="win"></div>
 </section>
 
 <div id="bar">
 <form id="f1">
-<label for="call">2. מצאו את המדף לפי הסימול</label>
-<div class="row"><input id="call" dir="ltr" placeholder="UA 853" autocomplete="off" autocapitalize="characters"><button>מצא</button><button type="button" id="paste">הדבק ומצא</button></div>
-<p class="hint" id="msg" role="status"></p>
+<label for="call">2. הקלידו את תחילת הסימול</label>
+<div class="row"><input id="call" dir="ltr" placeholder="UA 853" autocomplete="off" autocapitalize="characters"><button>מצא</button></div>
+<p class="hint">מספיקים האותיות והמספר הראשון. למשל, מתוך <bdi dir="ltr">UA 853 I87 F45</bdi> הקלידו רק <bdi dir="ltr">UA 853</bdi>.</p>
 </form>
 </div>
 
 <section id="out">
-<label for="coll" class="hint">אוסף (כמו שמופיע בסופיה)</label>
-<select id="coll">
-<option value="">אוסף כללי</option>
-<option value="ref">יעץ</option>
-<option value="res">שמורים</option>
-<option value="arc">ארכיון / ספרים נדירים</option>
-<option value="big">ספרי קודש גדולים</option>
-<option value="per">כתבי עת</option>
-</select>
+<select id="coll" hidden><option value=""></option><option value="ref"></option><option value="res"></option><option value="arc"></option><option value="big"></option><option value="per"></option></select>
 <div class="res" id="res" aria-live="polite"></div>
 </section>
 
@@ -82,7 +77,7 @@ function parse(t){
   return l?{c:l[1],n:null}:null;
 }
 function find(p){
-  return Object.keys(D.S).map(Number).filter(k=>{const[a,an,b,bn]=D.S[k].r;return cmp(p.c,p.n,a,an)>=0&&cmp(p.c,p.n,b,bn)<=0});
+  return Object.keys(D.S).map(Number).filter(k=>{const[a,an,b,bn]=D.S[k].r;return cmp(p.c,p.n,a,an)>=0&&(cmp(p.c,p.n,b,bn)<=0||(bn>=9999&&p.c.startsWith(b)))});
 }
 function special(v,p){
   if(v==="ref"){if(!p)return{shelves:[13,15],note:"ספרי יעץ"};return{shelves:p.c[0]<="B"?[15]:[13],note:"ספרי יעץ (לעיון בספרייה). אם לא נמצא, יש גם מדפי יעץ 30–31 בקומה העליונה."}}
@@ -119,30 +114,25 @@ function show(){
       o+=`<div class="hit"><b>${z.name} · מדף ${k}</b>`+(s?`<div><bdi dir="ltr">${s.label}</bdi> · ${s.topic}</div>`:"")+"</div>"}
     o+=svg(z,shelves)}
   res.innerHTML=o;
+  collButtons();
 }
 function collOf(t){return /יעץ/.test(t)?"ref":/שמור/.test(t)?"res":null}
 function run(){
   show();$("call").blur();
   if($("res").innerHTML)$("out").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
-function take(t){
-  $("call").value=t.replace(/\s+/g," ").trim();
-  $("coll").value=collOf(t)||"";
-  $("msg").textContent="";run();
-}
 $("f1").addEventListener("submit",e=>{e.preventDefault();
-  const c=collOf($("call").value);if(c)$("coll").value=c;
-  $("msg").textContent="";run()});
-$("paste").addEventListener("click",async()=>{
-  let t="";
-  try{t=await navigator.clipboard.readText()}catch(e){}
-  if(t.trim())take(t);
-  else{$("msg").textContent="לא הצלחנו לקרוא את ההעתקה. לחצו לחיצה ארוכה בשדה ובחרו ״הדבק״.";$("call").value="";$("call").focus()}
-});
-$("call").addEventListener("paste",e=>{
-  const t=e.clipboardData&&e.clipboardData.getData("text");
-  if(t&&t.trim()){e.preventDefault();take(t)}
-});
+  $("coll").value=collOf($("call").value)||"";
+  run()});
+const COLL=[["ref","יעץ"],["res","שמורים"],["arc","ארכיון / ספרים נדירים"],["big","ספרי קודש גדולים"],["per","כתבי עת"]];
+function collButtons(){
+  const box=document.createElement("div");box.className="colls";
+  const add=(t,v)=>{const b=document.createElement("button");b.type="button";b.textContent=t;
+    b.onclick=()=>{$("coll").value=v;show()};box.append(b)};
+  if($("coll").value)add("חזרה לאוסף הכללי","");
+  else{const p=document.createElement("p");p.className="hint";p.textContent="בסופיה כתוב ליד הסימול אוסף שאינו ״כללי״? לחצו עליו, כי הוא נמצא במקום אחר:";box.append(p);COLL.forEach(([v,t])=>add(t,v))}
+  $("res").append(box);
+}
 $("coll").addEventListener("change",show);
 $("f2").addEventListener("submit",e=>{e.preventDefault();
   const q=$("name").value.replace(/[,;]+/g," ").trim();if(!q)return;
@@ -150,7 +140,7 @@ $("f2").addEventListener("submit",e=>{e.preventDefault();
   $("win").innerHTML=`<iframe title="תוצאות סופיה" src="${u}"></iframe><p class="hint"><a href="${u}" target="_blank" rel="noopener">לא נטען? פתחו את סופיה בלשונית חדשה</a></p>`;
   $("bar").classList.add("stick");$("name").blur()});
 const q=new URLSearchParams(location.search).get("call");
-if(q)take(q);
+if(q){$("call").value=q;$("coll").value=collOf(q)||"";run()}
 </script>
 </body>
 </html>
